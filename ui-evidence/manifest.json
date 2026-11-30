@@ -1,0 +1,106 @@
+{
+  "candidate_sha": "405eb80a14756427e26c096d140ed1ca7391f138",
+  "pull_request": 3,
+  "sources": {
+    "board-k230-b01": {
+      "automatic_login": false,
+      "board_id": "k230-b01",
+      "boot_unchanged": true,
+      "candidate_retained": true,
+      "captured_at": "2026-11-30T03:51:50.367724+00:00",
+      "display_modes": [
+        "568x1232"
+      ],
+      "images": {
+        "landscape-after-cancel.png": "54126ecf4255b498dfea3bd13cbb382d4ff2401f43223deea68901865589888c",
+        "landscape-confirmation.png": "d85900f1b91f953a1ea4f38a56f70c97fb5cb55cb453c19f5ee4e2c1d6012fbe",
+        "landscape-quick-controls.png": "defbbd9cecd6ab6448045a200889e77bd807957faf83f92f4f1416acd4fc01cd",
+        "portrait-after-cancel.png": "6c7c02d844d300f580e847eb786e3141c60ddde96cc1cc93acf1fc621857fa09",
+        "portrait-confirmation.png": "fcb9be813c8fc4b972e123865b9eff68397f2a700a147f3d83dbd64a632da000",
+        "portrait-quick-controls.png": "6c7c02d844d300f580e847eb786e3141c60ddde96cc1cc93acf1fc621857fa09"
+      },
+      "model": "T-Display-K230",
+      "orientations": {
+        "landscape": {
+          "frames": {
+            "after-cancel": "landscape-after-cancel.png",
+            "confirmation": "landscape-confirmation.png",
+            "quick-controls": "landscape-quick-controls.png"
+          },
+          "logical_size": "1232x568",
+          "rotation_ccw": 270,
+          "scanout_size": "568x1232"
+        },
+        "portrait": {
+          "frames": {
+            "after-cancel": "portrait-after-cancel.png",
+            "confirmation": "portrait-confirmation.png",
+            "quick-controls": "portrait-quick-controls.png"
+          },
+          "logical_size": "568x1232",
+          "rotation_ccw": 0,
+          "scanout_size": "568x1232"
+        }
+      },
+      "running_sha256": "49b80354063b4f613da73eaa2158c9ff58d63bd98cb49eea79e6485ae0f94659",
+      "source": "DRM primary scanout",
+      "steps": [
+        "On the physical panel, select each orientation",
+        "Open Quick controls",
+        "Tap Reboot",
+        "Verify Reboot?",
+        "Cancel and return to Quick controls"
+      ]
+    },
+    "board-t-display-cm0-b01": {
+      "automatic_login": false,
+      "board_id": "t-display-cm0-b01",
+      "boot_unchanged": true,
+      "candidate_retained": true,
+      "captured_at": "2026-11-30T03:48:01.370259+00:00",
+      "display_modes": [
+        "568x1232"
+      ],
+      "images": {
+        "landscape-after-cancel.png": "ae8ad2ec7cebefa7aa48d3e0674de8f826c303aaae6f9aac2509ef5964af318d",
+        "landscape-confirmation.png": "e10e801320821771745d1a1dcd0404c8a42298bd8ee20efadf35635e868fbf23",
+        "landscape-quick-controls.png": "ae8ad2ec7cebefa7aa48d3e0674de8f826c303aaae6f9aac2509ef5964af318d",
+        "portrait-after-cancel.png": "e4e6d4a3ccf196c6360fd17a6f9314c544d660cf86fe27ee38fcb06efb221055",
+        "portrait-confirmation.png": "14cf26f3b3557f87d99abd99fb730d924b302237f01b6b85747e1b3d0462310a",
+        "portrait-quick-controls.png": "e4e6d4a3ccf196c6360fd17a6f9314c544d660cf86fe27ee38fcb06efb221055"
+      },
+      "model": "T-Display-CM0",
+      "orientations": {
+        "landscape": {
+          "frames": {
+            "after-cancel": "landscape-after-cancel.png",
+            "confirmation": "landscape-confirmation.png",
+            "quick-controls": "landscape-quick-controls.png"
+          },
+          "logical_size": "1232x568",
+          "rotation_ccw": 270,
+          "scanout_size": "568x1232"
+        },
+        "portrait": {
+          "frames": {
+            "after-cancel": "portrait-after-cancel.png",
+            "confirmation": "portrait-confirmation.png",
+            "quick-controls": "portrait-quick-controls.png"
+          },
+          "logical_size": "568x1232",
+          "rotation_ccw": 0,
+          "scanout_size": "568x1232"
+        }
+      },
+      "running_sha256": "41fdc9e01d0a253b8547348646224924ed20ba388df9fb789637371eb2c211f6",
+      "source": "DRM primary scanout",
+      "steps": [
+        "On the physical panel, select each orientation",
+        "Open Quick controls",
+        "Tap Reboot",
+        "Verify Reboot?",
+        "Cancel and return to Quick controls"
+      ]
+    }
+  }
+}
