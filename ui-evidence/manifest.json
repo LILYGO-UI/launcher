@@ -1,0 +1,12 @@
+{
+  "candidate_sha": "64c0d9835a1fbb3fced89ea390a515ef05b148d5",
+  "pull_request": 7,
+  "sources": {
+    "simulator": {
+      "images": {
+        "quick-controls-brightness-drag.png": "278f55425df16c564b2f091418d57d67314418f584e7bebe1c9f98697d1f8b66",
+        "quick-controls-volume-dimmed.png": "acc009add34f2b7dee91c3d1bece8ac9abc45db003692693dc8233ccc2315e15"
+      }
+    }
+  }
+}
