@@ -26,7 +26,7 @@ Launcher 的 LVGL 对象、字体对象或 GPU 纹理。私有 Mesa 的构建和
 
 | 选项 | 绘制与显示方式 | 适用场景和约束 |
 | --- | --- | --- |
-| `software` | CPU 绘制；DRM 竖屏直接使用 scanout 缓冲，旋转时增加整帧中间缓冲 | 默认兼容方案；固定 BSP 可直接使用；DRM 应用切换采用显示重建 |
+| `software` | CPU 绘制；Launcher 在可缓存内存中绘制，完成后复制或旋转写入 DRM scanout 缓冲 | 默认兼容方案；固定 BSP 可直接使用；DRM 应用切换采用显示重建 |
 | `opengles` | LVGL 软件绘制生成未缓存内容，GLES2 缓存纹理并完成合成、旋转；EGL/GBM 提交到 DRM | VC4 优化方案；降低适合缓存场景的 CPU 开销；保留软件绘制能力，不能据此认定全部控件都由 GPU 绘制 |
 | `nanovg` | NanoVG GLES2 直接绘制图元并合成文字、图像，按整帧渲染 | 实验方案；需要 stencil-8、4x MSAA 的 EGL window 配置；阴影和圆弧仍存在已知视觉差异 |
 
@@ -77,14 +77,20 @@ evdev 按每个完整的指针 `SYN_REPORT` 向 LVGL 提交一次采样。冷帧
 
 ## 软件旋转缓冲的内存设计
 
-软件 DRM 显示创建时为旋转准备一块独立整帧缓冲，大小按像素格式对应的行跨度乘
+软件 DRM 显示创建时准备一块独立整帧缓冲，大小按像素格式对应的行跨度乘
 原生高度计算。在 568×1232、每像素 4 字节时，大小为 2,799,104 字节。
 该缓冲通过匿名 `mmap(MAP_PRIVATE | MAP_ANONYMOUS)` 分配，不进入 AppKit 的
 固定 8 MiB LVGL TLSF 内存池。
 
-竖屏使用两个 DRM scanout 缓冲的 direct 路径，不写入旋转中间缓冲。非零旋转时
-切到整帧渲染模式，flush 使用 `lv_draw_sw_rotate()` 将逻辑帧写入当前 scanout
-缓冲；切回竖屏后恢复 direct 路径。匿名映射页在旋转路径实际写入时才提交物理内存。
+CM0 Launcher 竖屏使用 `DIRECT` 模式，只在这块可缓存的缓冲中重绘变化区域。
+快速控制面板的混色和背景模糊因此不必读回写合并的显存。同步亮度或音量时，
+仅当软件亮度遮罩的不透明度变化才重绘整个遮罩。每帧最后一次 flush 按行复制
+完整画面到交替使用的两个 scanout 缓冲之一，分别使用源行跨度和目标 pitch，
+跳过行尾填充。非零旋转时使用 `FULL` 模式和 `lv_draw_sw_rotate()`，切回竖屏
+恢复 `DIRECT`。竖屏也会实际使用匿名映射的物理内存。
+
+Launcher 在 AppKit 完成补丁校验后，仅为 CM0 软件 DRM 构建生成驱动副本。
+K230 仍使用 AppKit 的 `FULL` 模式暂存和显示平面旋转重置补丁。
 显示销毁时，驱动使用 `munmap()` 释放映射；映射失败时清空指针、记录 errno，
 返回初始化失败并沿既有清理路径释放已取得的资源。
 
@@ -181,6 +187,7 @@ NanoVG 动态竖屏 CPU 比 OpenGLES 低约 70%，但图像不等价，因此该
 | 应用方向与运行时初始化 | [AppKit Runtime](../third_party/cm0-appkit/src/runtime.cpp) |
 | EGL/GBM 与交接实现 | [DRM/EGL 补丁](../third_party/cm0-appkit/patches/lvgl-9.5.0-drm-egl.patch)、[DRM 交接补丁](../third_party/cm0-appkit/patches/lvgl-9.5.0-drm-handoff.patch) |
 | 软件旋转缓冲 | [软件 DRM 补丁](../third_party/cm0-appkit/patches/lvgl-9.5.0-drm-software-rotation.patch)、[缓冲回归测试](../third_party/cm0-appkit/tests/test_drm_software_buffer.c) |
+| Launcher 软件 DRM 输出 | [CM0 缓存绘制补丁](../cmake/lvgl-9.5.0-drm-cached.patch)、[CM0 与 K230 主机回归测试](../tests/test_drm_scanout.c) |
 | NanoVG 生命周期和缓存 | [NanoVG 集成补丁](../third_party/cm0-appkit/patches/lvgl-9.5.0-nanovg-drm.patch)、[生命周期](../third_party/cm0-appkit/tests/test_nanovg_lifecycle.c)、[字形缓存](../third_party/cm0-appkit/tests/test_nanovg_glyph_cache.c)、[缓存压力](../third_party/cm0-appkit/tests/test_nanovg_pending.c) |
 | evdev 采样完整性 | [evdev 补丁](../third_party/cm0-appkit/patches/lvgl-9.5.0-evdev-sync.patch)、[输入回归测试](../third_party/cm0-appkit/tests/test_evdev_sync.c) |
 | 板端配置与性能采样 | [图形诊断指南](../third_party/cm0-appkit/docs/graphics-diagnostics.md)、[可重复渲染基准](../third_party/cm0-appkit/docs/graphics-benchmark.md) |

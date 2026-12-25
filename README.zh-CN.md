@@ -119,6 +119,10 @@ lpm test
 `CMAKE_PREFIX_PATH`。若复用之前采用二进制 SDK 的构建目录，需先重置一次 CMake
 缓存：`cmake --fresh --preset host-simulator`（要求 CMake 3.24 或更新版本）。
 
+`lpm test` 使用 `patch` 构建 CM0 和 K230 的软件 DRM 回调，并用模拟显示缓冲进行测试。
+运行前将 `AGENT_HIL_SCREENSHOT_DIR` 设为已有目录，即可保存快速控制面板拖动亮度和
+更新音量时的截图。测试检查重绘范围和帧内容，触摸延迟需要在设备上测量。
+
 Launcher 与各独立应用均使用 `LV_DEF_REFR_PERIOD=20` 编译 LVGL，对应 CM0 屏幕的
 50 Hz 模式。显示、动画和输入轮询的默认周期统一为 20 ms，固定旧版 AppKit 的项目
 也会使用该配置。由于静态链接，各应用都需要重新构建并部署后生效；实际帧率仍取决于

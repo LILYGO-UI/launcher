@@ -1,0 +1,124 @@
+--- a/src/drivers/display/drm/lv_linux_drm.c
++++ b/src/drivers/display/drm/lv_linux_drm.c
+@@ -172,28 +172,13 @@
+ {
+     drm_dev_t * drm_dev;
+     lv_display_t * disp;
+-    lv_draw_buf_t * act_buf;
+-    int i;
+
+     disp = (lv_display_t *) lv_event_get_current_target(event);
+     drm_dev = (drm_dev_t *) lv_display_get_driver_data(disp);
+-    act_buf = lv_display_get_buf_active(disp);
+
+     if(drm_dev->act_buf == NULL) {
+-        if(lv_display_get_render_mode(disp) == LV_DISPLAY_RENDER_MODE_DIRECT) {
+-            for(i = 0; i < BUFFER_CNT; i++) {
+-                if(act_buf->unaligned_data == drm_dev->drm_bufs[i].map) {
+-                    drm_dev->act_buf = &drm_dev->drm_bufs[i];
+-                    LV_LOG_TRACE("Set active buffer idx: %d", i);
+-                    break;
+-                }
+-            }
+-        }
+-        else {
+-            drm_dev->act_buf = &drm_dev->drm_bufs[drm_dev->next_buf];
+-            LV_LOG_TRACE("Set active buffer idx: %d", drm_dev->next_buf);
+-            drm_dev->next_buf = (drm_dev->next_buf + 1) % BUFFER_CNT;
+-        }
++        drm_dev->act_buf = &drm_dev->drm_bufs[drm_dev->next_buf];
++        drm_dev->next_buf = (drm_dev->next_buf + 1) % BUFFER_CNT;
+
+ #if LV_USE_LINUX_DRM_GBM_BUFFERS
+         struct dma_buf_sync sync_req;
+@@ -239,16 +224,12 @@
+
+     int32_t width = drm_dev->mmWidth;
+
+-    size_t buf_size = LV_MIN(drm_dev->drm_bufs[1].size, drm_dev->drm_bufs[0].size);
+-    uint32_t stride = drm_dev->drm_bufs[0].pitch;
+-
+     lv_color_format_t color_format = lv_display_get_color_format(disp);
+     drm_dev->render_buf_size =
+         (size_t)lv_draw_buf_width_to_stride(hor_res, color_format) * ver_res;
+-    /* Keep the full-screen rotation scratch outside LVGL's bounded heap.
++    /* Keep the cached framebuffer outside LVGL's bounded heap.
+      * Recreated displays must not require one large contiguous TLSF block
+-     * between long-lived font and image cache allocations. Anonymous pages
+-     * are only committed when rotation actually writes to this buffer. */
++     * between long-lived font and image cache allocations. */
+     drm_dev->render_buf = mmap(NULL, drm_dev->render_buf_size, PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+     if(drm_dev->render_buf == MAP_FAILED) {
+@@ -257,11 +238,11 @@
+         return LV_RESULT_INVALID;
+     }
+
+-    /* Portrait keeps the zero-copy direct path. Landscape switches to the
+-     * separate full render buffer so flush can rotate into native scanout. */
++    /* Blend and blur in cached memory. Only write completed frames to the
++     * write-combined scanout buffers, where pixel reads are expensive. */
+     lv_display_set_resolution(disp, hor_res, ver_res);
+-    lv_display_set_buffers_with_stride(disp, drm_dev->drm_bufs[1].map, drm_dev->drm_bufs[0].map, buf_size,
+-                                       stride, LV_DISPLAY_RENDER_MODE_DIRECT);
++    lv_display_set_buffers(disp, drm_dev->render_buf, NULL, drm_dev->render_buf_size,
++                           LV_DISPLAY_RENDER_MODE_DIRECT);
+     lv_display_add_event_cb(disp, drm_rotation_event_cb,
+                             LV_EVENT_RESOLUTION_CHANGED, drm_dev);
+
+@@ -1121,15 +1102,23 @@
+
+     LV_ASSERT(drm_dev->act_buf != NULL);
+
+-    if(lv_display_get_render_mode(disp) != LV_DISPLAY_RENDER_MODE_DIRECT) {
+-        const lv_color_format_t color_format = lv_display_get_color_format(disp);
+-        const lv_display_rotation_t rotation = lv_display_get_rotation(disp);
+-        const int32_t src_width = lv_display_get_horizontal_resolution(disp);
+-        const int32_t src_height = lv_display_get_vertical_resolution(disp);
+-        const uint32_t src_stride = lv_draw_buf_width_to_stride(src_width, color_format);
+-        lv_draw_sw_rotate(px_map, drm_dev->act_buf->map, src_width, src_height,
+-                          src_stride, drm_dev->act_buf->pitch, rotation,
+-                          color_format);
++    LV_UNUSED(px_map);
++    const lv_color_format_t color_format = lv_display_get_color_format(disp);
++    const lv_display_rotation_t rotation = lv_display_get_rotation(disp);
++    const int32_t src_width = lv_display_get_horizontal_resolution(disp);
++    const int32_t src_height = lv_display_get_vertical_resolution(disp);
++    const uint32_t src_stride = lv_draw_buf_width_to_stride(src_width, color_format);
++    if(rotation == LV_DISPLAY_ROTATION_0) {
++        /* Scanout pitch can include padding. Copy only the visible pixels. */
++        const size_t row_bytes = (size_t)src_width * lv_color_format_get_size(color_format);
++        for(int32_t y = 0; y < src_height; y++) {
++            memcpy(drm_dev->act_buf->map + (size_t)y * drm_dev->act_buf->pitch,
++                   drm_dev->render_buf + (size_t)y * src_stride, row_bytes);
++        }
++    }
++    else {
++        lv_draw_sw_rotate(drm_dev->render_buf, drm_dev->act_buf->map, src_width, src_height,
++                          src_stride, drm_dev->act_buf->pitch, rotation, color_format);
+     }
+
+     if(drm_dmabuf_set_plane(drm_dev, drm_dev->act_buf)) {
+@@ -1145,19 +1134,10 @@
+ {
+     lv_display_t * disp = lv_event_get_current_target(event);
+     drm_dev_t * drm_dev = lv_event_get_user_data(event);
++    const bool direct = lv_display_get_rotation(disp) == LV_DISPLAY_ROTATION_0;
+
+-    if(lv_display_get_rotation(disp) == LV_DISPLAY_ROTATION_0) {
+-        size_t buf_size = LV_MIN(drm_dev->drm_bufs[1].size, drm_dev->drm_bufs[0].size);
+-        lv_display_set_buffers_with_stride(disp, drm_dev->drm_bufs[1].map,
+-                                           drm_dev->drm_bufs[0].map, buf_size,
+-                                           drm_dev->drm_bufs[0].pitch,
+-                                           LV_DISPLAY_RENDER_MODE_DIRECT);
+-    }
+-    else {
+-        lv_display_set_buffers(disp, drm_dev->render_buf, NULL,
+-                               drm_dev->render_buf_size,
+-                               LV_DISPLAY_RENDER_MODE_FULL);
+-    }
++    lv_display_set_buffers(disp, drm_dev->render_buf, NULL, drm_dev->render_buf_size,
++                           direct ? LV_DISPLAY_RENDER_MODE_DIRECT : LV_DISPLAY_RENDER_MODE_FULL);
+ }
+
+ static void drm_del_event_cb(lv_event_t * e)

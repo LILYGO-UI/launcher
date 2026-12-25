@@ -29,6 +29,25 @@ if(NOT LILYGO_UI_PLATFORM STREQUAL "k230")
     add_compile_definitions(LV_DEF_REFR_PERIOD=20)
 endif()
 find_package(LilyGoUI CONFIG REQUIRED)
+set(_cached_patch "${CMAKE_CURRENT_SOURCE_DIR}/cmake/lvgl-9.5.0-drm-cached.patch")
+if(NOT CM0_SIMULATOR AND LILYGO_UI_PLATFORM STREQUAL "cm0" AND
+   LILYGO_UI_DISPLAY_BACKEND STREQUAL "drm" AND LILYGO_UI_RENDERER STREQUAL "software")
+    # AppKit validates its recovery and rotation patches on every configure.
+    # Compile a separate copy so those checks always see the original driver.
+    get_target_property(_lvgl_dir lvgl SOURCE_DIR)
+    set(_drm_dir "${_lvgl_dir}/src/drivers/display/drm")
+    set(_driver "${_drm_dir}/lv_linux_drm.c")
+    set(_cached_driver "${CMAKE_CURRENT_BINARY_DIR}/generated/lv_linux_drm_cached.c")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_driver}" "${_cached_patch}")
+    find_program(LAUNCHER_PATCH patch REQUIRED)
+    execute_process(
+        COMMAND "${LAUNCHER_PATCH}" -f -o "${_cached_driver}" "${_driver}"
+        INPUT_FILE "${_cached_patch}"
+        COMMAND_ERROR_IS_FATAL ANY)
+    set_source_files_properties("${_driver}" TARGET_DIRECTORY lvgl PROPERTIES HEADER_FILE_ONLY TRUE)
+    set_source_files_properties("${_cached_driver}" TARGET_DIRECTORY lvgl PROPERTIES INCLUDE_DIRECTORIES "${_drm_dir}")
+    target_sources(lvgl PRIVATE "${_cached_driver}")
+endif()
 set(_launcher_system_session_default ON)
 if(CM0_SIMULATOR OR LILYGO_UI_TARGET_OS STREQUAL "buildroot")
     set(_launcher_system_session_default OFF)
@@ -250,6 +269,28 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME launcher-display-session
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_display_session.sh"
             "${CMAKE_CXX_COMPILER}")
+
+    if(CM0_SIMULATOR)
+        get_target_property(_lvgl_dir lvgl SOURCE_DIR)
+        set(_driver "${_lvgl_dir}/src/drivers/display/drm/lv_linux_drm.c")
+        set(_patches "${LilyGoUI_DIR}/patches/lvgl-9.5.0-drm")
+        function(launcher_drm_test profile staging)
+            set(target launcher-drm-${profile})
+            set(callbacks "${CMAKE_CURRENT_BINARY_DIR}/${profile}/drm_callbacks.inc")
+            set(patches "${_patches}-recovery.patch" "${_patches}-software-rotation.patch" ${ARGN})
+            add_custom_command(OUTPUT "${callbacks}"
+                COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/drm_callbacks.sh" "${_driver}" "${callbacks}" ${patches}
+                DEPENDS tests/drm_callbacks.sh "${_driver}" ${patches} VERBATIM)
+            add_executable(${target} tests/test_drm_scanout.c "${callbacks}")
+            target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${profile}")
+            target_compile_definitions(${target} PRIVATE LV_LINUX_DRM_STAGING=${staging})
+            target_compile_options(${target} PRIVATE -Wall -Wextra -UNDEBUG)
+            target_link_libraries(${target} PRIVATE LilyGoUI::LVGL)
+            add_test(NAME ${target} COMMAND ${target})
+        endfunction()
+        launcher_drm_test(cm0 0 "${_cached_patch}")
+        launcher_drm_test(k230 1 "${_patches}-staging.patch" "${_patches}-plane-rotation-reset.patch")
+    endif()
 
     add_executable(launcher-render-ui
         tests/render_ui.c src/ui.cpp src/launcher_view.cpp)

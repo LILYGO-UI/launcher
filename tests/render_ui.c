@@ -25,6 +25,7 @@
 #define COLOR_CONTROL_FOCUS        0x007aff
 
 static lv_color32_t *framebuffer;
+static size_t flushed_pixels;
 static lv_color32_t *status_snapshot;
 static lv_point_t pointer_point;
 static lv_indev_state_t pointer_state = LV_INDEV_STATE_RELEASED;
@@ -50,6 +51,7 @@ static void flush_display(lv_display_t *display, const lv_area_t *area, uint8_t 
 {
     int width                  = area->x2 - area->x1 + 1;
     int display_width          = lv_display_get_horizontal_resolution(display);
+    flushed_pixels += (size_t)width * lv_area_get_height(area);
     const lv_color_format_t format = lv_display_get_color_format(display);
     const uint32_t stride = lv_draw_buf_width_to_stride(width, format);
     assert(format == LV_COLOR_FORMAT_RGB565 || format == LV_COLOR_FORMAT_XRGB8888 ||
@@ -92,6 +94,16 @@ static void render(lv_display_t *display, const char *path)
     lv_tick_inc(20);
     lv_refr_now(display);
     write_ppm(path, lv_display_get_horizontal_resolution(display), lv_display_get_vertical_resolution(display));
+}
+
+static void capture_quick_controls(const char *name)
+{
+    const char *directory = getenv("AGENT_HIL_SCREENSHOT_DIR");
+    if (!directory || !*directory) return;
+    char path[LAUNCHER_PATH_MAX];
+    int length = snprintf(path, sizeof(path), "%s/%s.ppm", directory, name);
+    assert(length > 0 && (size_t)length < sizeof(path));
+    write_ppm(path, WIDTH, HEIGHT);
 }
 
 static void assert_file_share_content_fits(lv_obj_t *screen)
@@ -752,11 +764,50 @@ static void test_system_controls(launcher_ui_t *ui, lv_group_t *group, lv_displa
     const int dragged_brightness = lv_slider_get_value(brightness);
     launcher_ui_set_system_controls(ui, true, 25, true, 40, true);
     assert(lv_slider_get_value(brightness) == dragged_brightness);
+    /* A hardware backlight sync during a drag only needs the changed cards.
+     * Measure actual flushes without forcing the full redraw used by render(). */
+    flushed_pixels = 0;
+    launcher_ui_set_software_brightness(ui, false, dragged_brightness);
+    lv_refr_now(display);
+    assert(flushed_pixels > 0 && flushed_pixels < (size_t)WIDTH * HEIGHT);
+    capture_quick_controls("quick-controls-brightness-drag");
     pointer_state = LV_INDEV_STATE_RELEASED;
     lv_indev_read(pointer);
     assert(launcher_ui_take_brightness_request(ui, &requested) && requested == dragged_brightness);
     assert(!launcher_ui_take_brightness_request(ui, &requested));
     assert(!lv_obj_has_flag(quick_scrim, LV_OBJ_FLAG_HIDDEN));
+
+    /* A real opacity change must still repaint the whole display. */
+    launcher_ui_set_system_controls(ui, true, 65, true, 40, true);
+    settle_focus_render(display);
+    const size_t sample_pixel = (size_t)(HEIGHT / 2) * WIDTH + WIDTH / 2;
+    const lv_color32_t undimmed = framebuffer[sample_pixel];
+    flushed_pixels = 0;
+    launcher_ui_set_software_brightness(ui, true, 65);
+    lv_refr_now(display);
+    assert(flushed_pixels == (size_t)WIDTH * HEIGHT);
+    assert(framebuffer[sample_pixel].red < undimmed.red);
+
+    flushed_pixels = 0;
+    launcher_ui_set_software_brightness(ui, true, 65);
+    lv_refr_now(display);
+    assert(flushed_pixels == 0);
+
+    launcher_ui_set_system_controls(ui, true, 65, true, 75, true);
+    launcher_ui_set_software_brightness(ui, true, 65);
+    lv_refr_now(display);
+    assert(flushed_pixels > 0 && flushed_pixels < (size_t)WIDTH * HEIGHT);
+    assert(strcmp(lv_label_get_text(volume_label), "75%") == 0);
+    capture_quick_controls("quick-controls-volume-dimmed");
+
+    launcher_ui_set_software_brightness(ui, false, 65);
+    lv_refr_now(display);
+    assert(framebuffer[sample_pixel].red == undimmed.red);
+    flushed_pixels = 0;
+    launcher_ui_set_software_brightness(ui, false, 25);
+    launcher_ui_set_software_brightness(ui, true, 100);
+    lv_refr_now(display);
+    assert(flushed_pixels == 0);
 
     /* Missing devices stay visibly unavailable, ignore synthetic value
      * events, and are omitted from keyboard navigation. */
