@@ -991,8 +991,9 @@ void launcher_view_set_software_brightness(launcher_view_t *view, bool enabled, 
     const lv_opa_t opacity = enabled
         ? static_cast<lv_opa_t>(std::clamp(100 - level, 0, 100) * 230 / 100)
         : static_cast<lv_opa_t>(LV_OPA_TRANSP);
+    // A style change invalidates this full-screen layer, even during volume-only syncs.
+    if (lv_obj_get_style_bg_opa(view->brightness_overlay, LV_PART_MAIN) == opacity) return;
     lv_obj_set_style_bg_opa(view->brightness_overlay, opacity, 0);
-    lv_obj_invalidate(view->brightness_overlay);
 }
 
 lv_obj_t *launcher_view_create_app_tile(const launcher_view_t *view, lv_obj_t *parent, const char *label,

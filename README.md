@@ -143,6 +143,12 @@ SDK or `CMAKE_PREFIX_PATH` setup is needed. If reusing a previous binary-SDK
 build directory, reset its CMake cache once with
 `cmake --fresh --preset host-simulator` (CMake 3.24+).
 
+`lpm test` uses `patch` to build the CM0 and K230 software DRM callbacks
+against simulated scanout buffers. To capture the Quick controls brightness
+drag and volume update, set `AGENT_HIL_SCREENSHOT_DIR` to an existing directory
+before running the tests. These checks cover redraws and frame contents;
+measuring touch latency requires a device.
+
 Launcher and the independent applications compile LVGL with
 `LV_DEF_REFR_PERIOD=20`, matching the CM0 panel's 50 Hz mode. This sets the
 default display, animation, and input polling period to 20 ms, including with
